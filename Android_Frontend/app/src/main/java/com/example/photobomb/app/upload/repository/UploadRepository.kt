@@ -15,6 +15,7 @@ import com.google.gson.Gson
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
+import java.io.IOException
 
 class UploadRepository(
 
@@ -149,6 +150,15 @@ class UploadRepository(
             api.getMediaStatus(
                 mediaId
             )
+
+        // Login could not be renewed right now (for example, the
+        // connection dropped). The caller retries on IOException.
+        if (response.code() == 401) {
+
+            throw IOException(
+                "Login expired."
+            )
+        }
 
         if (!response.isSuccessful) {
 

@@ -51,6 +51,28 @@ class MediaRepository:
         )
     
 
+    async def get_for_user(
+        self,
+        media_id,
+        user_id,
+    ):
+        stmt = select(
+            Media
+        ).where(
+            Media.id == media_id,
+            Media.user_id == user_id,
+        )
+
+        result = (
+            await self.session.execute(
+                stmt
+            )
+        )
+
+        return (
+            result.scalar_one_or_none()
+        )
+
     async def update_metadata(
         self,
         media,

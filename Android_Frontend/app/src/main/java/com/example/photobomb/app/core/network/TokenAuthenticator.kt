@@ -17,27 +17,35 @@ class TokenAuthenticator(
         response: Response
     ): Request? {
 
-        val refreshed =
-            runBlocking {
-
-                repository.refreshToken()
-            }
-
         if (responseCount(response) >= 2) {
             return null
         }
 
-        if (!refreshed) {
-
-            return null
-        }
-
+        // Each refresh token works only once. When several requests
+        // get a 401 together, the first one refreshes and the others
+        // wait here, then reuse the new access token.
         val token =
-            runBlocking {
+            synchronized(this) {
 
-                repository
-                    .getAccessToken()
-            }
+                val current = currentToken()
+
+                val alreadyRefreshed =
+                    !current.isNullOrBlank() &&
+                        response.request.header("Authorization") !=
+                        "Bearer $current"
+
+                if (alreadyRefreshed) {
+                    current
+                } else {
+
+                    val refreshed =
+                        runBlocking {
+                            repository.refreshToken()
+                        }
+
+                    if (refreshed) currentToken() else null
+                }
+            } ?: return null
 
         return response.request
             .newBuilder()
@@ -47,6 +55,11 @@ class TokenAuthenticator(
             )
             .build()
     }
+
+    private fun currentToken(): String? =
+        runBlocking {
+            repository.getAccessToken()
+        }
 
     private fun responseCount(
         response: Response

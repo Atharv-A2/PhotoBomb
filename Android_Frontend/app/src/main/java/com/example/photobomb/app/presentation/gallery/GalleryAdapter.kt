@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.example.photobomb.app.core.constants.ApiConstants
+import com.example.photobomb.app.core.image.ImageLoaderFactory
 import com.example.photobomb.databinding.ItemGalleryBinding
 import com.example.photobomb.databinding.ItemMonthHeaderBinding
 
@@ -95,7 +96,12 @@ class GalleryAdapter(
                         "api/v1/thumbnails/" +
                         item.thumbnailId
 
-            binding.imageThumbnail.load(url) {
+            binding.imageThumbnail.load(
+                url,
+                ImageLoaderFactory.get(
+                    binding.root.context.applicationContext
+                )
+            ) {
 
                 crossfade(true)
 

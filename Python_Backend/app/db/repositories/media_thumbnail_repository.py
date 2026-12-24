@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.media import Media
 from app.db.models.media_thumbnail import (
     MediaThumbnail,
 )
@@ -46,17 +47,24 @@ class MediaThumbnailRepository:
         )
     
 
-    async def get(
+    async def get_for_user(
         self,
         thumbnail_id,
+        user_id,
     ):
         stmt = (
             select(
                 MediaThumbnail
             )
+            .join(
+                Media,
+                Media.id
+                == MediaThumbnail.media_id,
+            )
             .where(
                 MediaThumbnail.id
-                == thumbnail_id
+                == thumbnail_id,
+                Media.user_id == user_id,
             )
         )
 

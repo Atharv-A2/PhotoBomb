@@ -80,20 +80,36 @@ class ViewerService:
         self.cache = get_media_cache_manager()
 
 
-    async def get_detail(
+    async def _get_owned_media(
         self,
         media_id,
+        user_id,
     ):
-        media = (
-            await self.media.get(
-                media_id
-            )
+        # Someone else's media looks the same as missing media,
+        # so the response never reveals that it exists.
+        media = await self.media.get_for_user(
+            media_id,
+            user_id,
         )
 
         if media is None:
-            raise ValueError(
-                "Media not found"
+            raise HTTPException(
+                status_code=404,
+                detail="Media not found",
             )
+
+        return media
+
+
+    async def get_detail(
+        self,
+        media_id,
+        user_id,
+    ):
+        media = await self._get_owned_media(
+            media_id,
+            user_id,
+        )
 
         return (
             MediaDetailResponse(
@@ -118,7 +134,13 @@ class ViewerService:
     async def get_viewer(
         self,
         media_id,
+        user_id,
     ):
+        await self._get_owned_media(
+            media_id,
+            user_id,
+        )
+
         storage = (
             await self.storage
             .get_by_media_id(
@@ -163,16 +185,13 @@ class ViewerService:
     async def stream_media(
         self,
         media_id,
+        user_id,
         request: Request,
     ):
-        media = await self.media.get(
-            media_id
+        media = await self._get_owned_media(
+            media_id,
+            user_id,
         )
-
-        if media is None:
-            raise ValueError(
-                "Media not found"
-            )
 
         storage = await self.storage.get_by_media_id(
             media_id
@@ -280,10 +299,12 @@ class ViewerService:
     async def get_thumbnail(
         self,
         thumbnail_id,
+        user_id,
     ):
         thumbnail = await (
-            self.thumbnail_repo.get(
-                thumbnail_id
+            self.thumbnail_repo.get_for_user(
+                thumbnail_id,
+                user_id,
             )
         )
 
@@ -311,16 +332,13 @@ class ViewerService:
 
     async def get_status(
         self,
-        media_id: str,
+        media_id,
+        user_id,
     ):
-        media = await self.media.get(
-            media_id
+        media = await self._get_owned_media(
+            media_id,
+            user_id,
         )
-
-        if media is None:
-            raise ValueError(
-                "Media not found"
-            )
 
         progress = None
 

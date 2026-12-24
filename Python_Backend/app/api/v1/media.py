@@ -210,7 +210,8 @@ async def get_media(
 
     return await (
         service.get_detail(
-            media_id
+            media_id,
+            current_user.id,
         )
     )
 
@@ -233,7 +234,8 @@ async def get_viewer(
 
     return await (
         service.get_viewer(
-            media_id
+            media_id,
+            current_user.id,
         )
     )
 
@@ -258,7 +260,8 @@ async def stream_media(
     return await (
         service.stream_media(
             media_id,
-            request
+            current_user.id,
+            request,
         )
     )
 
@@ -281,7 +284,8 @@ async def get_thumbnail(
 
     return await (
         service.get_thumbnail(
-            thumbnail_id
+            thumbnail_id,
+            current_user.id,
         )
     )
 
@@ -292,6 +296,9 @@ async def get_thumbnail(
 )
 async def get_status(
     media_id: UUID,
+    current_user: User = Depends(
+        get_current_user
+    ),
     session: AsyncSession = Depends(
         get_db
         ),
@@ -300,7 +307,8 @@ async def get_status(
 
     return await (
         service.get_status(
-            media_id
+            media_id,
+            current_user.id,
         )
     )
 
@@ -317,6 +325,7 @@ async def download_media(
 
     return await (
         service.download_media(
-            media_id
+            media_id,
+            current_user.id,
         )
     )

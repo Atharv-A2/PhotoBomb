@@ -23,11 +23,13 @@ class DownloadService:
 
     async def download_media(
         self,
-        media_id: str,
+        media_id,
+        user_id,
     ) -> ClosingStreamingResponse:
 
-        media = await self._media_repo.get(
-            media_id
+        media = await self._media_repo.get_for_user(
+            media_id,
+            user_id,
         )
 
         if media is None:
