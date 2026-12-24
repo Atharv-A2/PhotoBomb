@@ -12,6 +12,4 @@
     <string name="upload_status_completed">Completed</string>
 
     <string name="upload_status_failed">Failed</string>
-
-    <string name="upload_backend_processing">Waiting for backend…</string>
 </resources>

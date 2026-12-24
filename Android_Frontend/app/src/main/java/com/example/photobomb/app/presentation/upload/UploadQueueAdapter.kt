@@ -1,6 +1,5 @@
 package com.example.photobomb.app.presentation.upload
 
-import android.content.Context
 import android.graphics.Color
 import android.text.format.Formatter
 import android.view.LayoutInflater
@@ -111,7 +110,9 @@ class UploadQueueAdapter(
 
             when (item.status) {
 
-                UploadStatus.UPLOADING -> {
+                UploadStatus.UPLOADING,
+
+                UploadStatus.UPLOADING_TELEGRAM -> {
 
                     binding.progress.isIndeterminate = false
 
@@ -137,15 +138,14 @@ class UploadQueueAdapter(
                         "$uploaded / $total"
                 }
 
-                UploadStatus.PROCESSING,
-
-                UploadStatus.UPLOADING_TELEGRAM -> {
+                UploadStatus.PROCESSING -> {
 
                     binding.progress.isIndeterminate = true
 
                     binding.fileSize.text =
-                        context.getString(
-                            R.string.upload_backend_processing
+                        Formatter.formatShortFileSize(
+                            context,
+                            item.size
                         )
                 }
 

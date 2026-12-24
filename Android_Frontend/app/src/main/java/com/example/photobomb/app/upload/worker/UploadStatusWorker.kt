@@ -106,8 +106,14 @@ class UploadStatusWorker(
                 }
 
                 "UPLOADING_TELEGRAM" -> {
-                    if (entity.status != UploadStatus.UPLOADING_TELEGRAM) {
+                    val progress = response.progress ?: 0
+
+                    if (
+                        entity.status != UploadStatus.UPLOADING_TELEGRAM ||
+                        entity.progress != progress
+                    ) {
                         entity.status = UploadStatus.UPLOADING_TELEGRAM
+                        entity.progress = progress
                         queue.save(entity)
                     }
                 }
