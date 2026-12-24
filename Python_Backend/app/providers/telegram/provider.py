@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import aclosing
 from pathlib import Path
 from typing import AsyncGenerator
 
@@ -60,6 +61,7 @@ class TelegramProvider(
         self,
         path: Path,
         media_type,
+        progress_callback=None,
     ):
         
         chat_id = settings.telegram_media_chat_id
@@ -67,6 +69,7 @@ class TelegramProvider(
         media = self.transport.upload(
             chat_id=int(chat_id),
             path=path,
+            progress_callback=progress_callback,
         )
 
         return TelegramMapper.to_upload_result(
@@ -115,14 +118,16 @@ class TelegramProvider(
             )
         )
 
-        async for chunk in self.transport.stream(
+        async with aclosing(
+            self.transport.stream(
 
-            media,
+                media,
 
-            byte_range,
-        ):
-
-            yield chunk
+                byte_range,
+            )
+        ) as chunks:
+            async for chunk in chunks:
+                yield chunk
 
     ####################################################################
     # Delete

@@ -69,6 +69,8 @@ class Settings(BaseSettings):
 
     VIDEO_CACHE_LIMIT_GB: int = 5
 
+    IMAGE_CACHE_LIMIT_GB: int = 5
+
     VIDEO_CACHE_FLUSH_INTERVAL: int = 4 * 1024 * 1024
 
 

@@ -10,6 +10,7 @@ import uuid
 from collections import OrderedDict
 from concurrent.futures import Future
 from dataclasses import dataclass
+from dataclasses import field
 from threading import RLock
 from threading import Thread
 from typing import Any
@@ -68,9 +69,13 @@ class WorkerStream:
 
     last_access: float = 0.0
     
-    reading: bool = False
+    # The read in progress, so closing can cancel it
+    read_task: asyncio.Task | None = None
 
-    closing: bool = False
+    # A generator cannot be closed while it is being read
+    lock: asyncio.Lock = field(
+        default_factory=asyncio.Lock
+    )
 
 
 @dataclass(slots=True)
@@ -94,6 +99,8 @@ class TelegramWorker:
     RPC_TIMEOUT = 120
 
     UPLOAD_TIMEOUT = 900
+
+    DOWNLOAD_TIMEOUT = 1800
 
     STREAM_IDLE_TIMEOUT = 300
 
@@ -668,10 +675,11 @@ class TelegramWorker:
         factory,
     ) -> TelegramStreamHandle:
         """
-        Creates an async generator inside the
-        Telegram event loop.
+        Register an async generator that only runs inside
+        the Telegram event loop.
 
-        The generator never leaves the worker.
+        Returns immediately, because creating a generator
+        does not start it.
         """
 
         if not self._started:
@@ -680,43 +688,29 @@ class TelegramWorker:
                 "TelegramWorker is not running."
             )
 
-        async def _create():
+        stream = WorkerStream(
 
-            generator = factory()
+            stream_id=uuid.uuid4().hex,
 
-            stream_id = uuid.uuid4().hex
+            generator=factory(),
 
-            stream = WorkerStream(
+            created_at=time.monotonic(),
 
-                stream_id=stream_id,
-
-                generator=generator,
-
-                created_at=time.monotonic(),
-
-                last_access=time.monotonic(),
-            )
-
-            self._streams[
-                stream_id
-            ] = stream
-
-            self._stats.active_streams = len(
-                self._streams
-            )
-
-            return TelegramStreamHandle(
-                stream_id=stream_id
-            )
-
-        future = self._submit_future(
-            _create()
+            last_access=time.monotonic(),
         )
 
-        return future.result(
-            timeout=self.RPC_TIMEOUT
+        self._streams[
+            stream.stream_id
+        ] = stream
+
+        self._stats.active_streams = len(
+            self._streams
         )
-            
+
+        return TelegramStreamHandle(
+            stream_id=stream.stream_id
+        )
+
 
     def stream_exists(
         self,
@@ -759,12 +753,26 @@ class TelegramWorker:
 
         async def _next():
 
-            try:
-                stream.reading = True
+            async with stream.lock:
 
-                chunk = await (
-                    stream.generator.__anext__()
-                )
+                if stream.closed:
+                    return None
+
+                stream.read_task = asyncio.current_task()
+
+                try:
+
+                    chunk = await (
+                        stream.generator.__anext__()
+                    )
+
+                except StopAsyncIteration:
+
+                    return None
+
+                finally:
+
+                    stream.read_task = None
 
                 stream.bytes_sent += len(
                     chunk
@@ -774,13 +782,7 @@ class TelegramWorker:
                     time.monotonic()
                 )
 
-                stream.reading = False
-
                 return chunk
-
-            except StopAsyncIteration:
-
-                return None
 
         future = self._submit_future(
             _next()
@@ -799,10 +801,16 @@ class TelegramWorker:
         return chunk
     
 
-    def close_stream(
+    def close_stream_nowait(
         self,
         handle: TelegramStreamHandle,
-    ) -> None:
+    ) -> Future | None:
+        """
+        Start closing a stream without waiting for it.
+
+        Safe to call from an event loop, including from a
+        request that has just been cancelled.
+        """
 
         stream = self._streams.pop(
 
@@ -815,28 +823,46 @@ class TelegramWorker:
             self._streams
         )
 
-        if stream is None:
-            return
-
-        if stream.closed:
-            return
-
-        stream.closed = True
-
-        if stream.reading:
-            stream.closing = True
-            return
+        if stream is None or not self._started:
+            return None
 
         async def _close():
-            
-            if stream.closing:
-                await stream.generator.aclose()
+
+            stream.closed = True
+
+            if stream.read_task is not None:
+                stream.read_task.cancel()
+
+            async with stream.lock:
+
+                try:
+                    await stream.generator.aclose()
+
+                except Exception:
+
+                    logger.exception(
+                        "Failed to close stream %s",
+                        handle.stream_id,
+                    )
+
+        return self._submit_future(
+            _close()
+        )
+
+
+    def close_stream(
+        self,
+        handle: TelegramStreamHandle,
+    ) -> None:
+
+        future = self.close_stream_nowait(
+            handle
+        )
+
+        if future is None:
+            return
 
         try:
-
-            future = self._submit_future(
-                _close()
-            )
 
             future.result(
                 timeout=self.RPC_TIMEOUT

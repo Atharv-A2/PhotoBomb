@@ -1,9 +1,11 @@
 from fastapi import HTTPException
-from fastapi.responses import StreamingResponse
 
 from app.db.repositories.media_repository import MediaRepository
 from app.db.repositories.media_storage_repository import MediaStorageRepository
 from app.services.storage.storage_service import StorageService
+from app.services.streaming.closing_response import (
+    ClosingStreamingResponse,
+)
 
 
 class DownloadService:
@@ -22,7 +24,7 @@ class DownloadService:
     async def download_media(
         self,
         media_id: str,
-    ) -> StreamingResponse:
+    ) -> ClosingStreamingResponse:
 
         media = await self._media_repo.get(
             media_id
@@ -54,7 +56,7 @@ class DownloadService:
                 str(media.file_size)
         }
 
-        return StreamingResponse(
+        return ClosingStreamingResponse(
 
             stream,
 

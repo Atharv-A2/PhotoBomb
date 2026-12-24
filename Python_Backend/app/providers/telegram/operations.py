@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 
+from collections import deque
 from pathlib import Path
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Callable, Iterator
 
+from telethon import utils
 from telethon.errors import (
     AuthKeyError,
+    FilerefUpgradeNeededError,
+    FileReferenceExpiredError,
     FloodWaitError,
     RPCError,
 )
@@ -33,8 +39,67 @@ from app.providers.telegram.worker import (
 
 logger = logging.getLogger(__name__)
 
+# Telethon logs a line for every part it downloads
+logging.getLogger(
+    "telethon.client.downloads"
+).setLevel(logging.WARNING)
+
+
+KB = 1024
+
+
+def plan_parts(
+    start: int,
+    end: int,
+    min_size: int,
+    max_size: int,
+) -> Iterator[tuple[int, int]]:
+    """
+    Split the inclusive byte range into (offset, size) requests.
+
+    Telegram needs each offset to be a multiple of its size, and
+    a request must not cross a 1 MB boundary. Sizes start small,
+    so the first bytes arrive quickly, then grow to max_size.
+    """
+
+    offset = start - start % min_size
+
+    while offset <= end:
+
+        # Largest power of two that divides the offset
+        size = min(
+            max_size,
+            (offset & -offset) or min_size,
+        )
+
+        # Don't fetch far past the end of the range
+        while (
+            size > min_size
+            and offset + size // 2 > end
+        ):
+            size //= 2
+
+        yield offset, size
+
+        offset += size
+
 
 class TelegramOperations:
+
+    # Telegram's maximum. Each part waits for a reply, so
+    # larger parts mean fewer round trips.
+    UPLOAD_PART_SIZE_KB = 512
+
+    MIN_DOWNLOAD_PART = 128 * KB
+
+    MAX_DOWNLOAD_PART = 1024 * KB
+
+    # Parts requested at once. Higher is faster, but more
+    # likely to hit Telegram's rate limits.
+    STREAM_PARALLEL_PARTS = 4
+
+    # Lower, because it often runs next to a live stream
+    DOWNLOAD_PARALLEL_PARTS = 2
 
     def __init__(
         self,
@@ -125,10 +190,167 @@ class TelegramOperations:
         return message
     
 
+    async def _read_part(
+        self,
+        media: TelegramMedia,
+        offset: int,
+        size: int,
+    ) -> bytes:
+
+        for attempt in range(2):
+
+            message = await self._resolve_message(
+                media
+            )
+
+            request = self._worker.client.iter_download(
+                message.media,
+                offset=offset,
+                request_size=size,
+                limit=1,
+            )
+
+            try:
+
+                data = b""
+
+                async for chunk in request:
+                    data = bytes(chunk)
+
+                expected = min(
+                    size,
+                    media.file_size - offset,
+                )
+
+                if len(data) != expected:
+
+                    raise TelegramDownloadError(
+                        f"Incomplete part at {offset}: "
+                        f"{len(data)}/{expected}"
+                    )
+
+                return data
+
+            except (
+                FileReferenceExpiredError,
+                FilerefUpgradeNeededError,
+            ):
+
+                if attempt:
+                    raise
+
+                #
+                # File links expire. Fetch the message again
+                # to get a new one.
+                #
+                self._worker.invalidate_message(
+                    media.chat_id,
+                    media.message_id,
+                )
+
+            finally:
+
+                # Raises AttributeError if it never started
+                with contextlib.suppress(AttributeError):
+                    await request.close()
+
+
+    async def _read_range(
+        self,
+        media: TelegramMedia,
+        start: int,
+        end: int,
+        parallel: int,
+    ) -> AsyncGenerator[
+        bytes,
+        None,
+    ]:
+        """
+        Yield the inclusive byte range in order, while
+        downloading up to `parallel` parts at once.
+
+        Nothing more is requested until the caller reads,
+        so memory stays below `parallel` parts.
+        """
+
+        # Fetch and cache it once, before the parts need it
+        await self._resolve_message(media)
+
+        parts = plan_parts(
+            start,
+            end,
+            self.MIN_DOWNLOAD_PART,
+            self.MAX_DOWNLOAD_PART,
+        )
+
+        pending: deque[
+            tuple[int, asyncio.Task]
+        ] = deque()
+
+        def fill():
+
+            while len(pending) < parallel:
+
+                part = next(parts, None)
+
+                if part is None:
+                    return
+
+                offset, size = part
+
+                pending.append(
+                    (
+                        offset,
+                        asyncio.create_task(
+                            self._read_part(
+                                media,
+                                offset,
+                                size,
+                            )
+                        ),
+                    )
+                )
+
+        try:
+
+            fill()
+
+            while pending:
+
+                offset, task = pending[0]
+
+                data = await task
+
+                pending.popleft()
+
+                fill()
+
+                yield data[
+                    max(start - offset, 0):
+                    end - offset + 1
+                ]
+
+        finally:
+
+            tasks = [
+                task
+                for _, task in pending
+            ]
+
+            for task in tasks:
+                task.cancel()
+
+            await asyncio.gather(
+                *tasks,
+                return_exceptions=True,
+            )
+
+
     async def upload_document(
         self,
         chat_id: int,
         path: Path,
+        progress_callback: Callable[[int, int], None] | None = None,
     ) -> TelegramMedia:
 
         await self._worker.ensure_connected()
@@ -141,10 +363,35 @@ class TelegramOperations:
                 )
             )
 
+            #
+            # send_file() cannot set the part size, so upload
+            # the file first and then send it.
+            #
+            uploaded_file = await (
+                self._worker.client.upload_file(
+                    str(path),
+                    part_size_kb=self.UPLOAD_PART_SIZE_KB,
+                    progress_callback=progress_callback,
+                )
+            )
+
+            #
+            # Read these from the path, because the uploaded
+            # handle does not carry them reliably.
+            #
+            attributes, mime_type = (
+                utils.get_attributes(
+                    str(path),
+                    force_document=True,
+                )
+            )
+
             message = await (
                 self._worker.client.send_file(
                     entity,
-                    file=str(path),
+                    file=uploaded_file,
+                    attributes=attributes,
+                    mime_type=mime_type,
                     force_document=True,
                 )
             )
@@ -218,6 +465,24 @@ class TelegramOperations:
                 media.message_id,
                 destination,
             )
+
+            if message.document is not None:
+
+                with destination.open("wb") as file:
+
+                    async with contextlib.aclosing(
+                        self._read_range(
+                            media,
+                            0,
+                            media.file_size - 1,
+                            self.DOWNLOAD_PARALLEL_PARTS,
+                        )
+                    ) as chunks:
+
+                        async for chunk in chunks:
+                            file.write(chunk)
+
+                return destination
 
             result = await self._worker.client.download_media(
                 message,
@@ -303,10 +568,6 @@ class TelegramOperations:
 
         await self._worker.ensure_connected()
 
-        message = await self._resolve_message(
-            media
-        )
-
         logger.info(
 
             "Opening Telegram stream "
@@ -320,33 +581,19 @@ class TelegramOperations:
             byte_range.end,
         )
 
-        remaining = byte_range.length
-        
         try:
 
-            async for chunk in (
-                self._worker.client.iter_download(
-
-                    message,
-
-                    offset=byte_range.start,
-
-                    request_size=1024 * 1024,
+            async with contextlib.aclosing(
+                self._read_range(
+                    media,
+                    byte_range.start,
+                    byte_range.end,
+                    self.STREAM_PARALLEL_PARTS,
                 )
-            ):
+            ) as chunks:
 
-                if remaining <= 0:
-                    break
-
-                if len(chunk) > remaining:
-
-                    yield chunk[:remaining]
-
-                    break
-
-                yield chunk
-
-                remaining -= len(chunk)
+                async for chunk in chunks:
+                    yield chunk
 
         except Exception as exc:
 

@@ -3,7 +3,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image
+from PIL import ExifTags, Image
 
 
 class ImageMetadataExtractor:
@@ -37,7 +37,10 @@ class ImageMetadataExtractor:
         self,
         path: Path,
     ):
-        metadata = self._read_metadata(path)
+        metadata = self._read_jpeg_metadata(path)
+
+        if metadata is None:
+            metadata = self._read_metadata(path)
 
         return {
             "width": metadata.get("ImageWidth"),
@@ -45,6 +48,55 @@ class ImageMetadataExtractor:
             "capture_time": self._extract_capture_time(metadata),
         }
     
+
+    def _read_jpeg_metadata(
+        self,
+        path: Path,
+    ) -> dict | None:
+        """
+        Read JPEG metadata in-process, which avoids starting
+        ExifTool for every photo.
+
+        Returns None when ExifTool is needed: other formats,
+        unreadable EXIF, or no usable capture date.
+        """
+
+        try:
+            with Image.open(path) as image:
+
+                # Phones often save JPEGs as MPO
+                if image.format not in ("JPEG", "MPO"):
+                    return None
+
+                exif = image.getexif().get_ifd(
+                    ExifTags.IFD.Exif
+                )
+
+                # Same key names as ExifTool
+                metadata = {
+                    "ImageWidth": image.width,
+                    "ImageHeight": image.height,
+                }
+
+                for name, tag in (
+                    ("DateTimeOriginal", ExifTags.Base.DateTimeOriginal),
+                    ("OffsetTimeOriginal", ExifTags.Base.OffsetTimeOriginal),
+                    ("CreateDate", ExifTags.Base.DateTimeDigitized),
+                    ("OffsetTime", ExifTags.Base.OffsetTime),
+                ):
+                    value = exif.get(tag)
+
+                    if isinstance(value, str):
+                        metadata[name] = value.strip("\x00 ")
+
+                if self._extract_capture_time(metadata) is None:
+                    return None
+
+                return metadata
+
+        except Exception:
+            return None
+
 
     def _read_metadata(
         self,

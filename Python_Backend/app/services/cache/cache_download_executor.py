@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+import asyncio
 
 from app.services.cache.models.cache_download_request import (
     CacheDownloadRequest,
@@ -31,11 +31,13 @@ class CacheDownloadExecutor:
         try:
 
             #
-            # download_to_path()
-            # will be made async later if necessary.
+            # download_to_path() blocks until the download
+            # finishes, so keep it off the event loop.
             #
 
-            self._provider.download_to_path(
+            await asyncio.to_thread(
+
+                self._provider.download_to_path,
 
                 request.storage_metadata,
 

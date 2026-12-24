@@ -29,10 +29,12 @@ class StorageService:
         self,
         path: Path,
         media_type,
+        progress_callback=None,
     ):
         return self.provider.upload_file(
             path,
             media_type,
+            progress_callback,
         )
 
     def download_to_path(

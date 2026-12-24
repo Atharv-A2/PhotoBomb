@@ -215,10 +215,10 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```powershell
 cd $HOME\PhotoBomb\Python_Backend
 .\.venv\Scripts\Activate.ps1
-python -m celery -A app.workers.celery.app:celery_app worker --pool=solo -l info
+python -m celery -A app.workers.celery.app:celery_app worker --pool=threads --concurrency=3 -l info
 ```
 
-Keep `--pool=solo`, because Celery's default mode does not work properly on Windows.
+Keep `--pool=threads`, because Celery's default mode does not work properly on Windows. `--concurrency=3` processes three files at once. Going much higher can hit Telegram's rate limits.
 
 ### Check that it works
 

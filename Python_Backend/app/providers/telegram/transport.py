@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import aclosing
 from pathlib import Path
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Callable
 
 from app.providers.telegram.models import (
     TelegramMedia,
@@ -55,6 +56,7 @@ class TelegramTransport:
         self,
         chat_id: int,
         path: Path,
+        progress_callback: Callable[[int, int], None] | None = None,
     ) -> TelegramMedia:
 
         logger.info(
@@ -69,6 +71,8 @@ class TelegramTransport:
                 chat_id,
 
                 path,
+
+                progress_callback,
             ),
             timeout = self._worker.UPLOAD_TIMEOUT
         )
@@ -92,7 +96,8 @@ class TelegramTransport:
                 media,
 
                 destination,
-            )
+            ),
+            timeout=self._worker.DOWNLOAD_TIMEOUT
         )
     
     async def download(
@@ -105,10 +110,13 @@ class TelegramTransport:
             media.message_id,
         )
 
-        async for chunk in self._consume_generator(
-            lambda: self._operations.download(media)
-        ):
-            yield chunk
+        async with aclosing(
+            self._consume_generator(
+                lambda: self._operations.download(media)
+            )
+        ) as chunks:
+            async for chunk in chunks:
+                yield chunk
     
 
     def delete(
@@ -170,10 +178,13 @@ class TelegramTransport:
             media.message_id,
         )
         
-        async for chunk in self._consume_generator(
-            lambda: self._operations.open_stream(media, byte_range)
-        ):
-            yield chunk
+        async with aclosing(
+            self._consume_generator(
+                lambda: self._operations.open_stream(media, byte_range)
+            )
+        ) as chunks:
+            async for chunk in chunks:
+                yield chunk
 
 
     async def _await_sync(
@@ -193,9 +204,8 @@ class TelegramTransport:
 
     async def _consume_generator(self, factory):
 
-        handle = await self._await_sync(
-            self._worker.submit_generator,
-            factory,
+        handle = self._worker.submit_generator(
+            factory
         )
 
         try:
@@ -211,7 +221,11 @@ class TelegramTransport:
                 yield chunk
 
         finally:
-            await self._await_sync(
-                self.close_stream,
-                handle,
+            #
+            # Must not await: when a client disconnects, this
+            # task is cancelled and an awaited close would be
+            # cancelled before it starts.
+            #
+            self._worker.close_stream_nowait(
+                handle
             )

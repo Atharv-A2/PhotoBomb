@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+import shutil
 import tempfile
 import time, json
 from pathlib import Path
+from uuid import uuid4
 import logging
 from dataclasses import dataclass
 from typing import AsyncGenerator, Callable, Awaitable
 import contextlib
+from contextlib import aclosing
 
 from app.core.config.settings import get_settings
 
@@ -201,6 +205,44 @@ class CacheFilesystem:
         temp_path.replace(
             destination
         )
+
+        return destination
+
+    def store(
+        self,
+        source: Path,
+        storage_key: str,
+    ) -> Path:
+        """
+        Move a finished file into the cache.
+
+        Used by Celery. The API process finds the file through
+        MediaCacheManager.lookup() or its periodic scan.
+        """
+
+        destination = self.cache_path(
+            storage_key
+        )
+
+        destination.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        #
+        # Moving can be a slow copy between drives, so rename
+        # at the end. A partial file is never visible.
+        #
+        partial = destination.with_name(
+            destination.name + ".part"
+        )
+
+        shutil.move(
+            str(source),
+            str(partial),
+        )
+
+        partial.replace(destination)
 
         return destination
 
@@ -689,6 +731,47 @@ class CacheIndex:
 
         self._dirty = True
 
+    def add_new_files(
+        self,
+    ) -> bool:
+        """
+        Index videos that another process put in the cache.
+
+        Returns True if any were found.
+        """
+
+        found = False
+
+        for path in self._filesystem.list_cache():
+
+            key = path.name
+
+            # Skips index.json and unfinished files
+            if (
+                key in self._entries
+                or not re.fullmatch(r"[0-9a-f]{64}", key)
+            ):
+                continue
+
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+
+            self._entries[key] = CacheEntry(
+                path=path,
+                size=stat.st_size,
+                last_access=stat.st_mtime,
+            )
+
+            self._current_size += stat.st_size
+
+            self._dirty = True
+
+            found = True
+
+        return found
+
     # ----------------------------------------------------------
     # LRU
     # ----------------------------------------------------------
@@ -780,7 +863,9 @@ from app.db.enums.storage_provider_type import (
 )
 
 from app.services.cache.cache_utils import (
+    mark_cache_used,
     media_cache_path,
+    prune_image_cache,
 )
 import asyncio
     
@@ -817,6 +902,11 @@ class MediaCacheManager:
         )
 
         self._flush_task = None
+
+        self._image_downloads: dict[
+            Path,
+            asyncio.Task,
+        ] = {}
 
 
     @property
@@ -880,8 +970,26 @@ class MediaCacheManager:
         storage_key: str,
     ) -> CacheEntry | None:
 
-        return self._index.lookup(
+        entry = self._index.lookup(
             storage_key
+        )
+
+        if entry is not None:
+            return entry
+
+        #
+        # Celery may have added it after the index was loaded.
+        #
+        path = self._filesystem.cache_path(
+            storage_key
+        )
+
+        if not path.exists():
+            return None
+
+        return self._index.insert(
+            storage_key,
+            path,
         )
     
     async def _flush_loop(self):
@@ -890,7 +998,17 @@ class MediaCacheManager:
 
             await asyncio.sleep(60)
 
-            self._index.flush()
+            try:
+
+                if self._index.add_new_files():
+                    await self.ensure_capacity()
+
+                self._index.flush()
+
+            except Exception:
+                logger.exception(
+                    "Cache maintenance failed"
+                )
     
 
     # def touch(
@@ -958,7 +1076,7 @@ class MediaCacheManager:
         #
         # Already cached?
         #
-        if self._index.lookup(storage_key) is not None:
+        if self.lookup(storage_key) is not None:
             return
 
         #
@@ -1113,12 +1231,14 @@ class MediaCacheManager:
         It is purely a passthrough to the provider.
         """
 
-        async for chunk in self._provider.stream_file(
-            storage_metadata,
-            byte_range,
-        ):
-
-            yield chunk
+        async with aclosing(
+            self._provider.stream_file(
+                storage_metadata,
+                byte_range,
+            )
+        ) as chunks:
+            async for chunk in chunks:
+                yield chunk
 
 
     #For Images Cache Path Check
@@ -1133,13 +1253,83 @@ class MediaCacheManager:
             extension
         )
 
-        #If Cache Not Exists
-        if not path.exists():
-            self._provider.download_to_path(
-                storage_metadata,
-                path
+        if path.exists():
+            mark_cache_used(path)
+            return path
+
+        #
+        # Requests for the same image share one download.
+        #
+        task = self._image_downloads.get(path)
+
+        if task is None:
+
+            task = asyncio.create_task(
+                self._download_image(
+                    storage_metadata,
+                    path,
+                )
             )
+
+            self._image_downloads[path] = task
+
+            task.add_done_callback(
+                lambda _: self._image_downloads.pop(
+                    path,
+                    None,
+                )
+            )
+
+        #
+        # shield: one client disconnecting must not cancel
+        # the download for the others.
+        #
+        await asyncio.shield(task)
+
         return path
+
+
+    async def _download_image(
+        self,
+        storage_metadata: dict,
+        path: Path,
+    ) -> None:
+        """
+        Download into a temporary file and rename it when
+        complete, so a partial image is never served.
+        """
+
+        temp = path.with_name(
+            f"{path.name}.{uuid4().hex}.tmp"
+        )
+
+        try:
+
+            await asyncio.to_thread(
+                self._provider.download_to_path,
+                storage_metadata,
+                temp,
+            )
+
+            actual = temp.stat().st_size
+            expected = int(
+                storage_metadata["file_size"]
+            )
+
+            if actual != expected:
+                raise RuntimeError(
+                    f"Incomplete image download "
+                    f"{actual}/{expected}"
+                )
+
+            temp.replace(path)
+
+        finally:
+            self._filesystem.delete_temp(temp)
+
+        await asyncio.to_thread(
+            prune_image_cache
+        )
 
 
     async def stream(
@@ -1159,18 +1349,20 @@ class MediaCacheManager:
             stream Telegram while populating cache.
         """
 
-        entry = self._index.lookup(storage_key)
+        entry = self.lookup(storage_key)
 
         if entry is not None:
 
-            async for chunk in self._stream_from_cache(
+            async with aclosing(
+                self._stream_from_cache(
 
-                storage_key,
+                    storage_key,
 
-                byte_range,
-            ):
-
-                yield chunk
+                    byte_range,
+                )
+            ) as chunks:
+                async for chunk in chunks:
+                    yield chunk
 
             return
 
@@ -1180,15 +1372,17 @@ class MediaCacheManager:
             file_size=int(storage_metadata["file_size"]),
         )
 
-        async for chunk in self._stream_from_provider(
+        async with aclosing(
+            self._stream_from_provider(
 
-            storage_metadata,
+                storage_metadata,
 
-            byte_range,
+                byte_range,
 
-        ):
-
-            yield chunk
+            )
+        ) as chunks:
+            async for chunk in chunks:
+                yield chunk
 
     
 _media_cache_manager: MediaCacheManager | None = None

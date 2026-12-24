@@ -1,4 +1,5 @@
 import logging
+from functools import partial
 from pathlib import Path
 
 from app.db.repositories.media_repository import (
@@ -55,6 +56,26 @@ from app.db.repositories.Sync.worker_upload_session_repository import (
 
 from app.core.config.settings import (
     get_settings,
+)
+from app.db.enums.media_type import (
+    MediaType,
+)
+from app.providers.telegram.lifecycle import (
+    TelegramLifecycle,
+)
+from app.services.cache.cache_utils import (
+    media_cache_path,
+    prune_image_cache,
+)
+from app.services.cache.media_cache_manager import (
+    CacheFilesystem,
+)
+from app.services.media.upload_progress import (
+    clear_upload_progress,
+    save_upload_progress,
+)
+from app.utils.file_utils import (
+    move_file,
 )
 
 logger = logging.getLogger(
@@ -218,6 +239,19 @@ def process_media_sync(
                 )
             )
 
+            #
+            # Celery's thread pool never fires
+            # worker_process_init, so connect here.
+            # Does nothing if already connected.
+            #
+            TelegramLifecycle.instance().start()
+
+            #
+            # Commit now so the app can see that the Telegram
+            # upload has started.
+            #
+            session.commit()
+
             logger.info(
                 "Uploading media %s to %s",
                 media.id,
@@ -231,6 +265,10 @@ def process_media_sync(
                         media.temp_path
                     ),
                     media.media_type,
+                    progress_callback=partial(
+                        save_upload_progress,
+                        media.id,
+                    ),
                 )
             )
 
@@ -266,12 +304,43 @@ def process_media_sync(
             )
 
             try:
-                if temp_path.exists():
+                if media.media_type == MediaType.IMAGE:
+                    #
+                    # Keep the original as the cached copy, so
+                    # the first view needs no Telegram download.
+                    # The path must match ViewerService.
+                    #
+                    move_file(
+                        temp_path,
+                        media_cache_path(
+                            upload_result.storage_key,
+                            Path(
+                                media.original_filename
+                            ).suffix,
+                        ),
+                    )
+                    prune_image_cache()
+
+                elif (
+                    media.file_size
+                    <= settings.VIDEO_CACHE_LIMIT_GB
+                    * 1024**3
+                ):
+                    #
+                    # Same for videos, so the first play is
+                    # served from disk.
+                    #
+                    CacheFilesystem().store(
+                        temp_path,
+                        upload_result.storage_key,
+                    )
+
+                elif temp_path.exists():
                     temp_path.unlink()
 
             except Exception:
                 logger.warning(
-                    "Unable to delete temp file %s",
+                    "Unable to cache or delete temp file %s",
                     temp_path,
                     exc_info=True,
                 )
@@ -326,3 +395,8 @@ def process_media_sync(
                 session.commit()
 
             raise
+
+        finally:
+            clear_upload_progress(
+                media_id
+            )

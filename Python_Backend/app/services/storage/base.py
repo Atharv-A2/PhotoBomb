@@ -13,6 +13,7 @@ class StorageProvider(
         self,
         path: Path,
         media_type,
+        progress_callback=None,
     ):
         pass
 

@@ -3,7 +3,6 @@ from pathlib import Path
 from fastapi import HTTPException
 from fastapi import Request
 from fastapi.responses import FileResponse
-from fastapi.responses import StreamingResponse
 
 from app.core.config.settings import (
     get_settings,
@@ -38,6 +37,15 @@ from app.providers.telegram.models import (
 
 from app.services.cache.media_cache_manager import (
     get_media_cache_manager
+)
+from app.db.enums.media_status import (
+    MediaStatus,
+)
+from app.services.media.upload_progress import (
+    get_upload_progress,
+)
+from app.services.streaming.closing_response import (
+    ClosingStreamingResponse,
 )
 
 settings = get_settings()
@@ -249,7 +257,7 @@ class ViewerService:
             "ETag": storage.storage_key,
         }
 
-        return StreamingResponse(
+        return ClosingStreamingResponse(
 
             self.cache.stream(
 
@@ -314,9 +322,18 @@ class ViewerService:
                 "Media not found"
             )
 
+        progress = None
+
+        if media.status == MediaStatus.UPLOADING_TELEGRAM:
+            progress = await get_upload_progress(
+                media.id
+            )
+
         return MediaStatusResponse(
 
             media_id=str(media.id),
 
             status=media.status.value,
+
+            progress=progress,
         )
