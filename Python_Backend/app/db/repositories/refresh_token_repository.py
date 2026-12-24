@@ -1,4 +1,7 @@
+from uuid import UUID
+
 from sqlalchemy import select
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import UTC
 from datetime import datetime
@@ -53,3 +56,18 @@ class RefreshTokenRepository:
         )
 
         await self.session.flush()
+
+    async def revoke_all_for_user(
+        self,
+        user_id: UUID,
+    ):
+        await self.session.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(
+                revoked_at=datetime.now(UTC)
+            )
+        )

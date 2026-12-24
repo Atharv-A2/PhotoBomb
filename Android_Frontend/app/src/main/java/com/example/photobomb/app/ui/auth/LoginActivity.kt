@@ -8,10 +8,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.example.photobomb.MainActivity
@@ -57,7 +54,11 @@ class LoginActivity :
             binding.root
         )
 
-        applyWindowInsets()
+        applyAuthInsets(
+            root = binding.root,
+            header = binding.brand.header,
+            form = binding.form
+        )
 
         val prefs =
             AuthPreferences(
@@ -132,6 +133,17 @@ class LoginActivity :
         binding.btnLogin.setOnClickListener {
             submit()
         }
+
+        binding.tvForgot.setOnClickListener {
+            startActivity(
+                ResetPasswordActivity.intent(
+                    this,
+                    binding.etEmail.text
+                        .toString()
+                        .trim()
+                )
+            )
+        }
     }
 
     private fun submit() {
@@ -178,52 +190,11 @@ class LoginActivity :
         binding.btnLogin.isEnabled = !loading
         binding.tilEmail.isEnabled = !loading
         binding.tilPassword.isEnabled = !loading
+        binding.tvForgot.isEnabled = !loading
 
         binding.btnLogin.setText(
             if (loading) R.string.login_button_loading
             else R.string.login_button
         )
-    }
-
-    /**
-     * Keeps the form clear of the system bars, camera
-     * cutout and on-screen keyboard.
-     */
-    private fun applyWindowInsets() {
-
-        val headerTop =
-            binding.header.paddingTop
-
-        val formSide =
-            binding.form.paddingLeft
-
-        ViewCompat.setOnApplyWindowInsetsListener(
-            binding.root
-        ) { root, insets ->
-
-            val bars =
-                insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars()
-                            or WindowInsetsCompat.Type.displayCutout()
-                            or WindowInsetsCompat.Type.ime()
-                )
-
-            root.updatePadding(
-                bottom = bars.bottom
-            )
-
-            // Pad the content, not the root, so the header
-            // colour still reaches the screen edges.
-            binding.header.updatePadding(
-                top = headerTop + bars.top
-            )
-
-            binding.form.updatePadding(
-                left = formSide + bars.left,
-                right = formSide + bars.right
-            )
-
-            insets
-        }
     }
 }

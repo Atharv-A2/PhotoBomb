@@ -1,7 +1,7 @@
 import com.example.photobomb.app.data.datastore.AuthPreferences
+import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
-import kotlinx.coroutines.runBlocking
 
 class AuthInterceptor(
     private val authPreferences:
@@ -22,6 +22,7 @@ class AuthInterceptor(
             path.contains("/auth/login")
             || path.contains("/auth/register")
             || path.contains("/auth/refresh")
+            || path.contains("/auth/password")
         ) {
             return chain.proceed(
                 request

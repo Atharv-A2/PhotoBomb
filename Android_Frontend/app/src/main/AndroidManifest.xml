@@ -23,6 +23,10 @@
             android:theme="@style/Theme.PhotoBomb.Login"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".app.ui.auth.ResetPasswordActivity"
+            android:theme="@style/Theme.PhotoBomb.Login"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".app.presentation.gallery.GalleryActivity"/>
 
         <activity

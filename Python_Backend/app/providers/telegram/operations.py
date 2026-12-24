@@ -346,6 +346,27 @@ class TelegramOperations:
             )
 
 
+    async def send_to_saved_messages(
+        self,
+        text: str,
+    ) -> None:
+
+        await self._worker.ensure_connected()
+
+        try:
+
+            await self._worker.client.send_message(
+                "me",
+                text,
+            )
+
+        except Exception as exc:
+
+            raise self._map_exception(
+                exc
+            ) from exc
+
+
     async def upload_document(
         self,
         chat_id: int,

@@ -287,5 +287,7 @@ Then replace the part before `\storage`. Change both example paths to your own:
 | `Telegram provider not configured` | Run `python app\scripts\seed_storage_providers.py`. |
 | Upload works but the photo never appears | Celery is not running or has an error. Check Window 3. |
 | Phone can't connect | Check the Wi-Fi, IP address and firewall in Step 9. |
+| Password reset says it couldn't send the code | Check the laptop's internet connection and the Telegram errors in Window 2. |
+| Password reset code doesn't arrive | Check **Saved Messages** in the Telegram account the backend uses, and that the email matches your PhotoBomb login. |
 
 After changing `.env`, restart both the API and Celery.

@@ -52,6 +52,20 @@ class TelegramTransport:
         self._worker.shutdown()
 
 
+    def send_to_saved_messages(
+        self,
+        text: str,
+        timeout: int,
+    ) -> None:
+
+        self._worker.submit(
+            self._operations.send_to_saved_messages(
+                text
+            ),
+            timeout=timeout,
+        )
+
+
     def upload(
         self,
         chat_id: int,

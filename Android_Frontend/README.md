@@ -147,6 +147,17 @@ You don't need Android Studio or a cable unless you change the code or the IP.
 
 ---
 
+## Forgot your password?
+
+1. On the login page, tap **Forgot password?** and enter your email.
+2. Open **Saved Messages** in Telegram, on the account the backend uses, and copy the 6-digit code.
+   You may not get a notification for it.
+3. Enter the code and a new password.
+
+This logs out every device. The backend, Redis and the laptop's internet connection must be working.
+
+---
+
 ## Build from the command line
 
 Open the project in Android Studio at least once first, so that `local.properties` exists. Then set `JAVA_HOME` to your JDK 17 folder and build:

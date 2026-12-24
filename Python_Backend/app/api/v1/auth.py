@@ -33,6 +33,14 @@ from app.schemas.auth.response import (
     MessageResponse,
 )
 
+from app.schemas.auth.request import (
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
+)
+from app.services.auth.password_reset_service import (
+    PasswordResetService,
+)
+
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"],
@@ -170,3 +178,47 @@ async def logout(
             status_code=401,
             detail=str(exc),
         )
+
+
+@router.post(
+    "/password/forgot",
+    response_model=MessageResponse,
+)
+async def forgot_password(
+    request: ForgotPasswordRequest,
+    session: AsyncSession = Depends(
+        get_db
+    ),
+):
+    await PasswordResetService(
+        session
+    ).send_code(
+        request.email
+    )
+
+    return MessageResponse(
+        message="If the account exists, a code was sent"
+    )
+
+
+@router.post(
+    "/password/reset",
+    response_model=MessageResponse,
+)
+async def reset_password(
+    request: ResetPasswordRequest,
+    session: AsyncSession = Depends(
+        get_db
+    ),
+):
+    await PasswordResetService(
+        session
+    ).reset_password(
+        request.email,
+        request.code,
+        request.new_password,
+    )
+
+    return MessageResponse(
+        message="Password changed"
+    )
