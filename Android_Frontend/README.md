@@ -124,7 +124,8 @@ In Android Studio, select your phone at the top and press **Run**.
 
 ### Step 8: Create an account and log in
 
-The app has no sign-up screen, so create the account from the laptop. Skip this if you restored your old database, and use your old login.
+The app is for a single user and has no sign-up screen, so create the account from the laptop. Skip
+this if you restored your old database, and use your old login.
 
 1. Open <http://localhost:8000/docs>.
 2. Open `POST /api/v1/auth/register` and click **Try it out**.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?><!-- Rounded peak at the top of the login panel. Stretched to the screen width. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="130dp"
+    android:viewportWidth="360"
+    android:viewportHeight="130">
+    <path
+        android:fillColor="@color/login_panel"
+        android:pathData="M0,130V112Q0,104 7,100L160,10Q180,-2 200,10L353,100Q360,104 360,112V130z" />
+</vector>

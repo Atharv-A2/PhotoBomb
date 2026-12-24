@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <!-- Base application theme. -->
     <style name="Base.Theme.PhotoBomb" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Customize your light theme here. -->
@@ -6,4 +6,19 @@
     </style>
 
     <style name="Theme.PhotoBomb" parent="Base.Theme.PhotoBomb" />
+
+    <!-- Always dark, to match the gallery -->
+    <style name="Theme.PhotoBomb.Login" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/brand_accent</item>
+        <item name="colorOnPrimary">@color/brand_on_accent</item>
+        <item name="android:windowBackground">@color/login_panel</item>
+    </style>
+
+    <!-- Underline only -->
+    <style name="Widget.PhotoBomb.LoginField" parent="Widget.Material3.TextInputLayout.FilledBox">
+        <item name="boxBackgroundColor">@android:color/transparent</item>
+        <item name="boxStrokeColor">@color/login_field_stroke</item>
+        <item name="hintTextColor">@color/white</item>
+        <item name="android:textColorHint">@color/login_text_secondary</item>
+    </style>
 </resources>

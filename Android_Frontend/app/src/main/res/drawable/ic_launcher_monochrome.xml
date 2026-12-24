@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?><!-- Single-colour version for Android 13+ themed icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Fits the logo inside the area that every icon shape keeps visible -->
+    <group
+        android:scaleX="0.65"
+        android:scaleY="0.65"
+        android:translateX="18.5"
+        android:translateY="25.8">
+        <path
+            android:pathData="M69,30c1,-6 5,-11 11,-14"
+            android:strokeWidth="4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M82.4,2.2L83.2,10.9L91.5,8.0L85.9,14.7L93.8,18.4L85.1,19.2L88.0,27.5L81.3,21.9L77.6,29.8L76.8,21.1L68.5,24.0L74.1,17.3L66.2,13.6L74.9,12.8L72.0,4.5L78.7,10.1z" />
+
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M64.5,23.1L75.9,34.5L69.5,40.9L58.1,29.5z" />
+
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M9,57a33,33 0,1 0,66 0a33,33 0,1 0,-66 0zM26.5,51a17.5,17.5 0,1 0,35 0a17.5,17.5 0,1 0,-35 0zM33.5,51a10.5,10.5 0,1 0,21 0a10.5,10.5 0,1 0,-21 0zM38.5,51a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0zM27,72q16,5 31,-2c-1,9 -8,14.5 -15.5,14.5c-8,0 -14,-5 -15.5,-12.5z" />
+    </group>
+</vector>
