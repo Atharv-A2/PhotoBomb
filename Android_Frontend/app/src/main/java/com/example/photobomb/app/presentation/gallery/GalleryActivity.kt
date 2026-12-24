@@ -1,10 +1,15 @@
 package com.example.photobomb.app.presentation.gallery
 
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -92,7 +97,16 @@ class GalleryActivity : AppCompatActivity() {
     ) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        // The gallery is always dark, so keep the system bar icons light.
+        val systemBarStyle =
+            SystemBarStyle.dark(
+                android.graphics.Color.TRANSPARENT
+            )
+
+        enableEdgeToEdge(
+            statusBarStyle = systemBarStyle,
+            navigationBarStyle = systemBarStyle
+        )
 
         binding =
             ActivityGalleryBinding.inflate(
@@ -100,6 +114,8 @@ class GalleryActivity : AppCompatActivity() {
             )
 
         setContentView(binding.root)
+
+        applySystemBarInsets()
 
         adapter =
             GalleryAdapter {
@@ -261,6 +277,41 @@ class GalleryActivity : AppCompatActivity() {
                     "video/*"
                 )
             )
+        }
+    }
+
+    /**
+     * Keeps content clear of the status bar, navigation bar and
+     * camera cutout, using the sizes reported by the device.
+     */
+    private fun applySystemBarInsets() {
+
+        val topbarPaddingTop =
+            binding.topbar.paddingTop
+
+        ViewCompat.setOnApplyWindowInsetsListener(
+            binding.root
+        ) { root, insets ->
+
+            val bars =
+                insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            or WindowInsetsCompat.Type.displayCutout()
+                )
+
+            root.updatePadding(
+                left = bars.left,
+                right = bars.right,
+                bottom = bars.bottom
+            )
+
+            // Pad the header itself so its background
+            // still fills the area behind the status bar.
+            binding.topbar.updatePadding(
+                top = topbarPaddingTop + bars.top
+            )
+
+            insets
         }
     }
 

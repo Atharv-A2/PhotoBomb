@@ -10,7 +10,8 @@
     <TextView
         android:id="@+id/topbar"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="wrap_content"
+        android:paddingVertical="8dp"
         android:text="@string/app_name"
         android:textSize="18sp"
         android:gravity="center"
