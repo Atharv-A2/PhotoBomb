@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import coil.load
+import com.example.photobomb.R
 import com.example.photobomb.app.core.constants.ApiConstants
 import com.example.photobomb.app.core.image.ImageLoaderFactory
 import com.example.photobomb.app.core.media.MediaSourceFactory
@@ -151,10 +152,13 @@ class ViewerActivity :
 
                 currentMedia = media
 
-                val (date, time) = formatDateTime(media.capture_time.toString())
+                val dateTime = media.capture_time?.let(::formatDateTime)
 
-                binding.tvDate.text = date
-                binding.tvTime.text = time
+                binding.tvDate.text =
+                    dateTime?.first ?: getString(R.string.viewer_date_unknown)
+                binding.tvTime.text = dateTime?.second
+                binding.tvTime.visibility =
+                    if (dateTime == null) View.GONE else View.VISIBLE
 
                 val streamUrl =
                     "${ApiConstants.BASE_URL}" +

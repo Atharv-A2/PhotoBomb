@@ -13,6 +13,8 @@
 
     <string name="upload_status_failed">Failed</string>
 
+    <string name="viewer_date_unknown">Date unknown</string>
+
     <string name="login_tagline">All your photos, one place</string>
     <string name="login_title">Login</string>
     <string name="login_email">Email</string>

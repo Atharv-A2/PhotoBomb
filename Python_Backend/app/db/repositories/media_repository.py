@@ -115,6 +115,8 @@ class MediaRepository:
             .order_by(
                 desc(Media.capture_time).nulls_last(),
                 desc(Media.created_at),
+                # Keeps the order fixed when timestamps are equal.
+                desc(Media.id),
             )
             .limit(limit)
             .offset(offset)

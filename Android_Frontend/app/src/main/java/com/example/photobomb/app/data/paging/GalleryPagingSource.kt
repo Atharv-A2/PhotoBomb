@@ -81,10 +81,12 @@ class GalleryPagingSource(
 
                 nextKey =
 
-                    if (items.size < PAGE_SIZE)
+                    // The first load is bigger than PAGE_SIZE, so continue
+                    // from what was actually loaded.
+                    if (items.size < params.loadSize)
                         null
                     else
-                        offset + PAGE_SIZE
+                        offset + items.size
             )
 
         } catch (
@@ -105,7 +107,7 @@ class GalleryPagingSource(
         val page =
             state.closestPageToPosition(anchor)
 
+        // No prevKey means this is the first page, so reload from the start.
         return page?.prevKey?.plus(PAGE_SIZE)
-            ?: page?.nextKey?.minus(PAGE_SIZE)
     }
 }
